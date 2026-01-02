@@ -1,0 +1,8 @@
+{
+  "name": "LegalLink - Online Legal Aid Platform",
+  "description": "A comprehensive legal aid platform featuring AI-driven triage and real-time lawyer-client consultation for family law, tenancy, and employment issues.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone"
+  ]
+}
