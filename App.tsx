@@ -1,198 +1,482 @@
-
-import React, { useState } from 'react';
-import { HashRouter, Routes, Route, Link } from 'react-router-dom';
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import { 
-  Scale, 
-  User, 
-  LogOut, 
-  Menu, 
-  X, 
-  HelpCircle
-} from 'lucide-react';
+  Menu, X, ChevronDown, Code, Database, Server, Layout,
+  Mail, Github, Linkedin, Twitter, Globe, MessageSquare,
+  Terminal, Shield, Zap, Smartphone, ExternalLink
+} from "lucide-react";
 
-// Pages
-import LandingPage from './pages/LandingPage';
-import AboutPage from './pages/AboutPage';
-import HowItWorksPage from './pages/HowItWorksPage';
-import PracticeAreasPage from './pages/PracticeAreasPage';
-import BecomeVolunteerPage from './pages/BecomeVolunteerPage';
-import PartnerPage from './pages/PartnerPage';
-import FAQPage from './pages/FAQPage';
-import LegalPage from './pages/LegalPage';
-import SignupPage from './pages/SignupPage';
-import LawyerSignupPage from './pages/LawyerSignupPage';
-import ClientDashboard from './pages/dashboards/ClientDashboard';
-import LawyerDashboard from './pages/dashboards/LawyerDashboard';
-import AdminDashboard from './pages/dashboards/AdminDashboard';
-import AITriagePage from './pages/AITriagePage';
-import ChatPage from './pages/ChatPage';
-import VideoPage from './pages/VideoPage';
-import FeedbackPage from './pages/FeedbackPage';
+// Inline Button component
+const Button = React.forwardRef<HTMLButtonElement, React.ButtonHTMLAttributes<HTMLButtonElement>>(
+  ({ className = "", children, ...props }, ref) => {
+    return (
+      <button
+        ref={ref}
+        className={`inline-flex items-center justify-center rounded-md px-4 py-2 text-sm font-medium transition-colors hover:bg-neutral-100 dark:hover:bg-neutral-800 focus:outline-none focus:ring-2 focus:ring-neutral-400 ${className}`}
+        {...props}
+      >
+        {children}
+      </button>
+    );
+  }
+);
+Button.displayName = "Button";
 
-import { UserRole, UserProfile } from './types';
+// BlurText animation component
+interface BlurTextProps {
+  text: string;
+  delay?: number;
+  animateBy?: "words" | "letters";
+  direction?: "top" | "bottom";
+  className?: string;
+  style?: React.CSSProperties;
+}
 
-const App: React.FC = () => {
-  const [user, setUser] = useState<UserProfile | null>(null);
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
+const BlurText: React.FC<BlurTextProps> = ({
+  text,
+  delay = 50,
+  animateBy = "words",
+  direction = "top",
+  className = "",
+  style,
+}) => {
+  const [inView, setInView] = useState(false);
+  const ref = useRef<HTMLParagraphElement>(null);
 
-  // Mock login for demo purposes
-  const mockLogin = (role: UserRole) => {
-    setUser({
-      id: '1',
-      name: role === UserRole.LAWYER ? 'Sarah Jenkins, Esq.' : role === UserRole.ADMIN ? 'System Admin' : 'John Doe',
-      email: 'user@example.com',
-      role,
-      verified: true
-    });
-  };
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setInView(true);
+        }
+      },
+      { threshold: 0.1 }
+    );
 
-  const logout = () => {
-    setUser(null);
-  };
+    if (ref.current) {
+      observer.observe(ref.current);
+    }
+
+    return () => {
+      if (ref.current) {
+        observer.unobserve(ref.current);
+      }
+    };
+  }, []);
+
+  const segments = useMemo(() => {
+    return animateBy === "words" ? text.split(" ") : text.split("");
+  }, [text, animateBy]);
 
   return (
-    <HashRouter>
-      <div className="min-h-screen flex flex-col">
-        {/* Navigation */}
-        <nav className="bg-white border-b sticky top-0 z-50 shadow-sm">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="flex justify-between h-16">
-              <div className="flex items-center">
-                <Link to="/" className="flex items-center space-x-2">
-                  <Scale className="h-8 w-8 text-blue-600" />
-                  <span className="text-xl font-bold text-gray-900 tracking-tight">LegalLink</span>
-                </Link>
-                <div className="hidden md:ml-8 md:flex md:space-x-6">
-                  <Link to="/how-it-works" className="text-gray-600 hover:text-blue-600 px-3 py-2 text-sm font-medium">How It Works</Link>
-                  <Link to="/practice-areas" className="text-gray-600 hover:text-blue-600 px-3 py-2 text-sm font-medium">Practice Areas</Link>
-                  <Link to="/about" className="text-gray-600 hover:text-blue-600 px-3 py-2 text-sm font-medium">About</Link>
-                </div>
-              </div>
-
-              <div className="hidden md:flex items-center space-x-4">
-                {!user ? (
-                  <>
-                    <Link to="/signup" className="text-gray-600 hover:text-blue-600 px-3 py-2 text-sm font-medium">Log In</Link>
-                    <Link to="/triage" className="bg-blue-600 text-white px-5 py-2.5 rounded-lg text-sm font-semibold hover:bg-blue-700 transition shadow-md">
-                      Get Help Now
-                    </Link>
-                  </>
-                ) : (
-                  <div className="flex items-center space-x-4">
-                    <Link 
-                      to={user.role === UserRole.CLIENT ? "/dashboard/client" : user.role === UserRole.LAWYER ? "/dashboard/lawyer" : "/dashboard/admin"}
-                      className="text-gray-700 font-medium text-sm flex items-center space-x-1"
-                    >
-                      <User className="h-4 w-4" />
-                      <span>{user.name}</span>
-                    </Link>
-                    <button onClick={logout} className="text-gray-500 hover:text-red-500">
-                      <LogOut className="h-5 w-5" />
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              {/* Mobile menu button */}
-              <div className="md:hidden flex items-center">
-                <button 
-                  onClick={() => setIsMenuOpen(!isMenuOpen)}
-                  className="inline-flex items-center justify-center p-2 rounded-md text-gray-400 hover:text-gray-500 hover:bg-gray-100"
-                >
-                  {isMenuOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Mobile menu */}
-          {isMenuOpen && (
-            <div className="md:hidden bg-white border-b px-2 pt-2 pb-3 space-y-1">
-              <Link to="/how-it-works" className="block px-3 py-2 rounded-md text-base font-medium text-gray-700 hover:bg-gray-50">How It Works</Link>
-              <Link to="/practice-areas" className="block px-3 py-2 rounded-md text-base font-medium text-gray-700 hover:bg-gray-50">Practice Areas</Link>
-              <Link to="/about" className="block px-3 py-2 rounded-md text-base font-medium text-gray-700 hover:bg-gray-50">About</Link>
-              <hr />
-              {!user ? (
-                <Link to="/signup" className="block px-3 py-2 rounded-md text-base font-medium text-blue-600">Log In / Sign Up</Link>
-              ) : (
-                <button onClick={logout} className="w-full text-left block px-3 py-2 rounded-md text-base font-medium text-red-600">Sign Out</button>
-              )}
-            </div>
-          )}
-        </nav>
-
-        {/* Content */}
-        <main className="flex-grow">
-          <Routes>
-            <Route path="/" element={<LandingPage />} />
-            <Route path="/about" element={<AboutPage />} />
-            <Route path="/how-it-works" element={<HowItWorksPage />} />
-            <Route path="/practice-areas" element={<PracticeAreasPage />} />
-            <Route path="/become-volunteer" element={<BecomeVolunteerPage />} />
-            <Route path="/partner" element={<PartnerPage />} />
-            <Route path="/faq" element={<FAQPage />} />
-            <Route path="/legal/:page" element={<LegalPage />} />
-            <Route path="/signup" element={<SignupPage onLogin={mockLogin} />} />
-            <Route path="/lawyer-signup" element={<LawyerSignupPage onLogin={mockLogin} />} />
-            
-            {/* Functional Flow */}
-            <Route path="/triage" element={<AITriagePage />} />
-            <Route path="/chat/:sessionId" element={<ChatPage />} />
-            <Route path="/video/:sessionId" element={<VideoPage />} />
-            <Route path="/feedback/:sessionId" element={<FeedbackPage />} />
-
-            {/* Dashboards */}
-            <Route path="/dashboard/client" element={<ClientDashboard user={user} />} />
-            <Route path="/dashboard/lawyer" element={<LawyerDashboard user={user} />} />
-            <Route path="/dashboard/admin" element={<AdminDashboard user={user} />} />
-          </Routes>
-        </main>
-
-        {/* Footer */}
-        <footer className="bg-gray-900 text-gray-300 py-12">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 md:grid-cols-4 gap-8">
-            <div className="space-y-4">
-              <div className="flex items-center space-x-2 text-white">
-                <Scale className="h-6 w-6 text-blue-400" />
-                <span className="text-xl font-bold">LegalLink</span>
-              </div>
-              <p className="text-sm">Real-time legal guidance for those who need it most. Empowering access to justice through AI and volunteerism.</p>
-            </div>
-            <div>
-              <h4 className="text-white font-semibold mb-4">Quick Links</h4>
-              <ul className="space-y-2 text-sm">
-                <li><Link to="/about" className="hover:text-white">Our Story</Link></li>
-                <li><Link to="/become-volunteer" className="hover:text-white">Volunteer as Lawyer</Link></li>
-                <li><Link to="/partner" className="hover:text-white">Partner with Us</Link></li>
-                <li><Link to="/faq" className="hover:text-white">Frequently Asked Questions</Link></li>
-              </ul>
-            </div>
-            <div>
-              <h4 className="text-white font-semibold mb-4">Practice Areas</h4>
-              <ul className="space-y-2 text-sm">
-                <li><Link to="/practice-areas" className="hover:text-white">Family Law</Link></li>
-                <li><Link to="/practice-areas" className="hover:text-white">Tenancy & Rent</Link></li>
-                <li><Link to="/practice-areas" className="hover:text-white">Employment Law</Link></li>
-                <li><Link to="/practice-areas" className="hover:text-white">Consumer Disputes</Link></li>
-              </ul>
-            </div>
-            <div>
-              <h4 className="text-white font-semibold mb-4">Support & Legal</h4>
-              <ul className="space-y-2 text-sm">
-                <li><Link to="/legal/terms" className="hover:text-white">Terms of Use</Link></li>
-                <li><Link to="/legal/privacy" className="hover:text-white">Privacy Policy</Link></li>
-                <li><Link to="/legal/disclaimer" className="hover:text-white">Legal Disclaimer</Link></li>
-                <li><Link to="/legal/conduct" className="hover:text-white">Code of Conduct</Link></li>
-              </ul>
-            </div>
-          </div>
-          <div className="max-w-7xl mx-auto px-4 mt-12 pt-8 border-t border-gray-800 text-center text-xs">
-            <p>&copy; {new Date().getFullYear()} LegalLink. All rights reserved. Disclaimer: We provide legal guidance, not full legal representation.</p>
-          </div>
-        </footer>
-      </div>
-    </HashRouter>
+    <p ref={ref} className={`inline-flex flex-wrap ${className}`} style={style}>
+      {segments.map((segment, i) => (
+        <span
+          key={i}
+          style={{
+            display: "inline-block",
+            filter: inView ? "blur(0px)" : "blur(10px)",
+            opacity: inView ? 1 : 0,
+            transform: inView ? "translateY(0)" : `translateY(${direction === "top" ? "-20px" : "20px"})`,
+            transition: `all 0.5s ease-out ${i * delay}ms`,
+          }}
+        >
+          {segment}
+          {animateBy === "words" && i < segments.length - 1 ? "\u00A0" : ""}
+        </span>
+      ))}
+    </p>
   );
 };
 
-export default App;
+const SectionTitle = ({ children, className = "" }: { children: React.ReactNode; className?: string }) => (
+  <h2 className={`text-3xl md:text-5xl font-bold mb-12 text-center tracking-tight ${className}`}>
+    {children}
+  </h2>
+);
+
+const Card = ({ children, className = "" }: { children: React.ReactNode; className?: string }) => (
+  <div className={`p-6 rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white/50 dark:bg-black/50 backdrop-blur-sm shadow-sm hover:shadow-md transition-all duration-300 ${className}`}>
+    {children}
+  </div>
+);
+
+export default function App() {
+  const [isDark, setIsDark] = useState(true);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    document.documentElement.classList.add("dark");
+  }, []);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        isMenuOpen &&
+        menuRef.current &&
+        buttonRef.current &&
+        !menuRef.current.contains(event.target as Node) &&
+        !buttonRef.current.contains(event.target as Node)
+      ) {
+        setIsMenuOpen(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [isMenuOpen]);
+
+  const toggleTheme = () => {
+    const newTheme = !isDark;
+    setIsDark(newTheme);
+    if (newTheme) {
+      document.documentElement.classList.add("dark");
+    } else {
+      document.documentElement.classList.remove("dark");
+    }
+  };
+
+  const menuItems = [
+    { label: "HOME", href: "#home", highlight: true },
+    { label: "ABOUT", href: "#about" },
+    { label: "PORTFOLIO", href: "#portfolio" },
+    { label: "SERVICES", href: "#services" },
+    { label: "TESTIMONIALS", href: "#testimonials" },
+    { label: "CONTACT", href: "#contact" },
+  ];
+
+  return (
+    <div
+      className="min-h-screen text-foreground transition-colors font-sans selection:bg-[#C3E41D] selection:text-black"
+      style={{
+        backgroundColor: isDark ? "hsl(0 0% 0%)" : "hsl(0 0% 98%)",
+        color: isDark ? "hsl(0 0% 100%)" : "hsl(0 0% 10%)",
+      }}
+    >
+      {/* Header */}
+      <header className="fixed top-0 left-0 right-0 z-50 px-6 py-6 backdrop-blur-sm bg-opacity-80">
+        <nav className="flex items-center justify-between max-w-screen-2xl mx-auto">
+          {/* Menu Button */}
+          <div className="relative">
+            <button
+              ref={buttonRef}
+              type="button"
+              className="p-2 transition-colors duration-300 z-50 text-neutral-500 hover:text-black dark:hover:text-white"
+              aria-label={isMenuOpen ? "Close menu" : "Open menu"}
+              onClick={() => setIsMenuOpen(!isMenuOpen)}
+            >
+              {isMenuOpen ? (
+                <X className="w-8 h-8 transition-colors duration-300" strokeWidth={2} />
+              ) : (
+                <Menu className="w-8 h-8 transition-colors duration-300" strokeWidth={2} />
+              )}
+            </button>
+
+            {isMenuOpen && (
+              <div
+                ref={menuRef}
+                className="absolute top-full left-0 w-[200px] md:w-[240px] border-none shadow-2xl mt-2 ml-4 p-4 rounded-lg z-[100]"
+                style={{
+                  backgroundColor: isDark ? "hsl(0 0% 0%)" : "hsl(0 0% 98%)",
+                }}
+              >
+                {menuItems.map((item) => (
+                  <a
+                    key={item.label}
+                    href={item.href}
+                    className="block text-lg md:text-xl font-bold tracking-tight py-1.5 px-2 cursor-pointer transition-colors duration-300"
+                    style={{
+                      color: item.highlight ? "#C3E41D" : isDark ? "hsl(0 0% 100%)" : "hsl(0 0% 10%)",
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.color = "#C3E41D";
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.color = item.highlight ? "#C3E41D" : (isDark ? "hsl(0 0% 100%)" : "hsl(0 0% 10%)");
+                    }}
+                    onClick={() => setIsMenuOpen(false)}
+                  >
+                    {item.label}
+                  </a>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Signature */}
+          <a href="#home" className="text-4xl" style={{ color: isDark ? "hsl(0 0% 100%)" : "hsl(0 0% 10%)", fontFamily: "'Brush Script MT', 'Lucida Handwriting', cursive" }}>
+            A
+          </a>
+
+          {/* Theme Toggle */}
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="relative w-16 h-8 rounded-full hover:opacity-80 transition-opacity"
+            style={{ backgroundColor: isDark ? "hsl(0 0% 15%)" : "hsl(0 0% 90%)" }}
+            aria-label="Toggle theme"
+          >
+            <div
+              className="absolute top-1 left-1 w-6 h-6 rounded-full transition-transform duration-300"
+              style={{
+                backgroundColor: isDark ? "hsl(0 0% 100%)" : "hsl(0 0% 10%)",
+                transform: isDark ? "translateX(2rem)" : "translateX(0)",
+              }}
+            />
+          </button>
+        </nav>
+      </header>
+
+      {/* Main Content */}
+      <main className="flex flex-col">
+        {/* Hero Section */}
+        <section id="home" className="relative min-h-screen w-full flex flex-col items-center justify-center overflow-hidden">
+          {/* Centered Main Name */}
+          <div className="relative text-center z-10">
+            <div>
+              <BlurText
+                text="ARSHAD"
+                delay={100}
+                animateBy="letters"
+                direction="top"
+                className="font-bold text-[18vw] md:text-[200px] leading-[0.75] tracking-tighter uppercase justify-center whitespace-nowrap"
+                style={{ color: "#C3E41D", fontFamily: "'Fira Code', monospace" }}
+              />
+            </div>
+            <div>
+              <BlurText
+                text="LEGAL"
+                delay={100}
+                animateBy="letters"
+                direction="top"
+                className="font-bold text-[18vw] md:text-[200px] leading-[0.75] tracking-tighter uppercase justify-center whitespace-nowrap"
+                style={{ color: "#C3E41D", fontFamily: "'Fira Code', monospace" }}
+              />
+            </div>
+
+            {/* Profile Picture */}
+            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-10">
+              <div className="w-[100px] h-[160px] md:w-[130px] md:h-[220px] rounded-full overflow-hidden shadow-2xl transition-transform duration-300 hover:scale-110 cursor-pointer border-4 border-neutral-100 dark:border-neutral-900">
+                <img
+                  src="/profile.png"
+                  alt="Profile"
+                  className="w-full h-full object-cover"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Tagline */}
+          <div className="absolute bottom-24 md:bottom-32 left-0 right-0 px-6">
+            <div className="flex justify-center">
+              <BlurText
+                text="Building scalable legal-tech solutions."
+                delay={150}
+                animateBy="words"
+                direction="top"
+                className="text-lg md:text-2xl text-center font-light text-neutral-600 dark:text-neutral-400"
+                style={{ fontFamily: "'Antic', sans-serif" }}
+              />
+            </div>
+            {/* Tech Icons */}
+            <div className="flex justify-center gap-6 mt-8 flex-wrap">
+               <Code className="w-6 h-6 text-neutral-400" />
+               <Layout className="w-6 h-6 text-neutral-400" />
+               <Database className="w-6 h-6 text-neutral-400" />
+               <Server className="w-6 h-6 text-neutral-400" />
+               <Globe className="w-6 h-6 text-neutral-400" />
+            </div>
+          </div>
+
+          {/* Scroll Indicator */}
+          <a href="#about" className="absolute bottom-10 left-1/2 -translate-x-1/2 animate-bounce">
+            <ChevronDown className="w-8 h-8 text-neutral-500 hover:text-black dark:hover:text-white transition-colors duration-300" />
+          </a>
+        </section>
+
+        {/* Technologies Section */}
+        <section id="technologies" className="py-20 bg-neutral-100 dark:bg-neutral-900/50">
+          <div className="max-w-7xl mx-auto px-6">
+             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-8">
+                {[
+                  { icon: <Layout />, name: "React" },
+                  { icon: <Zap />, name: "Next.js" },
+                  { icon: <Code />, name: "JavaScript" },
+                  { icon: <Terminal />, name: "TypeScript" },
+                  { icon: <Globe />, name: "Python" },
+                  { icon: <Server />, name: "Node.js" },
+                ].map((tech, i) => (
+                  <div key={i} className="flex flex-col items-center gap-3 p-4 hover:scale-105 transition-transform duration-300">
+                    <div className="p-4 rounded-full bg-white dark:bg-neutral-800 shadow-md text-[#C3E41D]">
+                      {React.cloneElement(tech.icon as React.ReactElement, { size: 32 })}
+                    </div>
+                    <span className="font-semibold">{tech.name}</span>
+                  </div>
+                ))}
+             </div>
+          </div>
+        </section>
+
+        {/* About Section */}
+        <section id="about" className="py-24 md:py-32 max-w-7xl mx-auto px-6">
+          <SectionTitle>ABOUT ME</SectionTitle>
+          <div className="grid md:grid-cols-2 gap-12 items-center">
+             <div className="relative">
+                <div className="absolute inset-0 bg-[#C3E41D] rounded-2xl rotate-3 opacity-20"></div>
+                <img src="/profile.png" alt="Arshad" className="relative rounded-2xl w-full max-w-md mx-auto shadow-2xl grayscale hover:grayscale-0 transition-all duration-500" />
+             </div>
+             <div className="space-y-6 text-lg leading-relaxed text-neutral-600 dark:text-neutral-400">
+                <p>
+                  <strong className="text-black dark:text-white">Hi, I’m Arshad.</strong> A founder of Legal Success India and a passionate developer working at the intersection of law and technology.
+                </p>
+                <p>
+                  With a unique blend of legal expertise and advanced web development skills, I build products that streamline complex legal processes for businesses and individuals. I believe in creating scalable, high-performance websites that not only look good but solve real-world problems.
+                </p>
+                <div className="grid grid-cols-2 gap-4 mt-8">
+                  <div>
+                    <h4 className="font-bold text-black dark:text-white mb-2">Frontend</h4>
+                    <p className="text-sm">React, Next.js, Tailwind CSS</p>
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-black dark:text-white mb-2">Backend</h4>
+                    <p className="text-sm">Python, Node.js, PostgreSQL</p>
+                  </div>
+                </div>
+             </div>
+          </div>
+        </section>
+
+        {/* Portfolio Section */}
+        <section id="portfolio" className="py-24 bg-neutral-100 dark:bg-neutral-900/30">
+          <div className="max-w-7xl mx-auto px-6">
+            <SectionTitle>SELECTED WORKS</SectionTitle>
+            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
+               {/* Project 1 */}
+               <Card className="group cursor-pointer">
+                  <div className="h-48 mb-6 overflow-hidden rounded-lg bg-neutral-200 dark:bg-neutral-800 relative">
+                     <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent flex items-end p-4 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <ExternalLink className="text-white" />
+                     </div>
+                  </div>
+                  <h3 className="text-xl font-bold mb-2">Legal Success India</h3>
+                  <p className="text-neutral-500 text-sm mb-4">A comprehensive legal-tech platform simplifying legal aid access.</p>
+                  <div className="flex gap-2 flex-wrap">
+                    <span className="px-2 py-1 text-xs rounded-full bg-[#C3E41D]/20 text-[#C3E41D]">Next.js</span>
+                    <span className="px-2 py-1 text-xs rounded-full bg-[#C3E41D]/20 text-[#C3E41D]">Python</span>
+                  </div>
+               </Card>
+               {/* Project 2 */}
+               <Card className="group cursor-pointer">
+                  <div className="h-48 mb-6 overflow-hidden rounded-lg bg-neutral-200 dark:bg-neutral-800"></div>
+                  <h3 className="text-xl font-bold mb-2">Portfolio Website</h3>
+                  <p className="text-neutral-500 text-sm mb-4">A high-performance personal portfolio with React and Tailwind.</p>
+                  <div className="flex gap-2 flex-wrap">
+                    <span className="px-2 py-1 text-xs rounded-full bg-[#C3E41D]/20 text-[#C3E41D]">React</span>
+                    <span className="px-2 py-1 text-xs rounded-full bg-[#C3E41D]/20 text-[#C3E41D]">Tailwind</span>
+                  </div>
+               </Card>
+               {/* Project 3 */}
+               <Card className="group cursor-pointer">
+                  <div className="h-48 mb-6 overflow-hidden rounded-lg bg-neutral-200 dark:bg-neutral-800"></div>
+                  <h3 className="text-xl font-bold mb-2">Case Management System</h3>
+                  <p className="text-neutral-500 text-sm mb-4">Internal tool for law firms to manage client cases securely.</p>
+                  <div className="flex gap-2 flex-wrap">
+                    <span className="px-2 py-1 text-xs rounded-full bg-[#C3E41D]/20 text-[#C3E41D]">Node.js</span>
+                    <span className="px-2 py-1 text-xs rounded-full bg-[#C3E41D]/20 text-[#C3E41D]">MongoDB</span>
+                  </div>
+               </Card>
+            </div>
+          </div>
+        </section>
+
+        {/* Services Section */}
+        <section id="services" className="py-24 max-w-7xl mx-auto px-6">
+          <SectionTitle>SERVICES</SectionTitle>
+          <div className="grid md:grid-cols-3 gap-8">
+            <Card className="text-center hover:-translate-y-2">
+               <Layout className="w-12 h-12 mx-auto mb-6 text-[#C3E41D]" />
+               <h3 className="text-xl font-bold mb-4">Web Development</h3>
+               <p className="text-neutral-500 text-sm">Custom, high-performance websites built with modern technologies like React and Next.js.</p>
+            </Card>
+            <Card className="text-center hover:-translate-y-2">
+               <Shield className="w-12 h-12 mx-auto mb-6 text-[#C3E41D]" />
+               <h3 className="text-xl font-bold mb-4">Legal-Tech Solutions</h3>
+               <p className="text-neutral-500 text-sm">Specialized software for legal compliance, data protection, and automation.</p>
+            </Card>
+            <Card className="text-center hover:-translate-y-2">
+               <Smartphone className="w-12 h-12 mx-auto mb-6 text-[#C3E41D]" />
+               <h3 className="text-xl font-bold mb-4">Maintenance</h3>
+               <p className="text-neutral-500 text-sm">Ongoing support, security updates, and performance optimization.</p>
+            </Card>
+          </div>
+        </section>
+
+        {/* Testimonials Section */}
+        <section id="testimonials" className="py-24 bg-neutral-100 dark:bg-neutral-900/30">
+          <div className="max-w-4xl mx-auto px-6 text-center">
+            <SectionTitle>CLIENT FEEDBACK</SectionTitle>
+            <div className="relative p-8 md:p-12 rounded-2xl bg-white dark:bg-black border border-neutral-200 dark:border-neutral-800">
+               <MessageSquare className="w-10 h-10 text-[#C3E41D] mx-auto mb-6 opacity-50" />
+               <p className="text-xl md:text-2xl font-light italic mb-8">
+                 "Arshad bridged the gap between complex legal requirements and user-friendly design perfectly. The platform he built for us has significantly improved our client intake process."
+               </p>
+               <div className="font-bold">Senior Partner</div>
+               <div className="text-sm text-neutral-500">Legal Firm Associates</div>
+            </div>
+          </div>
+        </section>
+
+        {/* Contact Section */}
+        <section id="contact" className="py-24 max-w-3xl mx-auto px-6">
+          <SectionTitle>GET IN TOUCH</SectionTitle>
+          <div className="grid gap-8">
+             <div className="text-center space-y-4">
+               <p className="text-lg text-neutral-600 dark:text-neutral-400">
+                 Have a project in mind? Let's build something great together.
+               </p>
+               <div className="flex justify-center gap-6">
+                 <a href="#" className="hover:text-[#C3E41D] transition-colors"><Linkedin className="w-6 h-6" /></a>
+                 <a href="#" className="hover:text-[#C3E41D] transition-colors"><Github className="w-6 h-6" /></a>
+                 <a href="#" className="hover:text-[#C3E41D] transition-colors"><Twitter className="w-6 h-6" /></a>
+                 <a href="mailto:contact@arshad.com" className="hover:text-[#C3E41D] transition-colors"><Mail className="w-6 h-6" /></a>
+               </div>
+             </div>
+
+             <form className="space-y-6 mt-8">
+               <div className="grid md:grid-cols-2 gap-6">
+                 <div className="space-y-2">
+                   <label className="text-sm font-medium">Name</label>
+                   <input type="text" className="w-full px-4 py-3 rounded-lg bg-neutral-100 dark:bg-neutral-900 border border-transparent focus:border-[#C3E41D] focus:ring-1 focus:ring-[#C3E41D] outline-none transition-all" placeholder="John Doe" />
+                 </div>
+                 <div className="space-y-2">
+                   <label className="text-sm font-medium">Email</label>
+                   <input type="email" className="w-full px-4 py-3 rounded-lg bg-neutral-100 dark:bg-neutral-900 border border-transparent focus:border-[#C3E41D] focus:ring-1 focus:ring-[#C3E41D] outline-none transition-all" placeholder="john@example.com" />
+                 </div>
+               </div>
+               <div className="space-y-2">
+                 <label className="text-sm font-medium">Service</label>
+                 <select className="w-full px-4 py-3 rounded-lg bg-neutral-100 dark:bg-neutral-900 border border-transparent focus:border-[#C3E41D] focus:ring-1 focus:ring-[#C3E41D] outline-none transition-all text-neutral-500">
+                    <option>Custom Website Development</option>
+                    <option>Legal-Tech Solutions</option>
+                    <option>Maintenance & Updates</option>
+                    <option>Other</option>
+                 </select>
+               </div>
+               <div className="space-y-2">
+                 <label className="text-sm font-medium">Message</label>
+                 <textarea rows={4} className="w-full px-4 py-3 rounded-lg bg-neutral-100 dark:bg-neutral-900 border border-transparent focus:border-[#C3E41D] focus:ring-1 focus:ring-[#C3E41D] outline-none transition-all" placeholder="Tell me about your project..."></textarea>
+               </div>
+               <Button className="w-full py-4 text-lg bg-[#C3E41D] text-black hover:bg-[#b2d11b]">Send Message</Button>
+             </form>
+          </div>
+        </section>
+
+        {/* Footer */}
+        <footer className="py-8 text-center text-sm text-neutral-500 border-t border-neutral-200 dark:border-neutral-800">
+           <p>&copy; {new Date().getFullYear()} Arshad. All rights reserved.</p>
+        </footer>
+      </main>
+    </div>
+  );
+}
