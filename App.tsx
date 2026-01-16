@@ -1,197 +1,372 @@
 
-import React, { useState } from 'react';
-import { HashRouter, Routes, Route, Link } from 'react-router-dom';
-import { 
-  Scale, 
-  User, 
-  LogOut, 
-  Menu, 
-  X, 
-  HelpCircle
-} from 'lucide-react';
-
-// Pages
-import LandingPage from './pages/LandingPage';
-import AboutPage from './pages/AboutPage';
-import HowItWorksPage from './pages/HowItWorksPage';
-import PracticeAreasPage from './pages/PracticeAreasPage';
-import BecomeVolunteerPage from './pages/BecomeVolunteerPage';
-import PartnerPage from './pages/PartnerPage';
-import FAQPage from './pages/FAQPage';
-import LegalPage from './pages/LegalPage';
-import SignupPage from './pages/SignupPage';
-import LawyerSignupPage from './pages/LawyerSignupPage';
-import ClientDashboard from './pages/dashboards/ClientDashboard';
-import LawyerDashboard from './pages/dashboards/LawyerDashboard';
-import AdminDashboard from './pages/dashboards/AdminDashboard';
-import AITriagePage from './pages/AITriagePage';
-import ChatPage from './pages/ChatPage';
-import VideoPage from './pages/VideoPage';
-import FeedbackPage from './pages/FeedbackPage';
-
-import { UserRole, UserProfile } from './types';
+import React, { useState, useEffect } from 'react';
+import { UserRole, Employee, AttendanceRecord, LeaveRequest, LeaveStatus, AttendanceStatus } from './types';
+import { authService } from './services/authService';
+import { realtimeService } from './services/realtimeService';
+import { pusherService } from './services/pusherService';
+import { INITIAL_EMPLOYEES, AUTHORIZED_USERS } from './constants';
+import Sidebar from './components/Sidebar';
+import Dashboard from './pages/Dashboard';
+import Attendance from './pages/Attendance';
+import Leaves from './pages/Leaves';
+import Employees from './pages/Employees';
+import Reports from './pages/Reports';
+import Login from './pages/Login';
 
 const App: React.FC = () => {
-  const [user, setUser] = useState<UserProfile | null>(null);
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [employees, setEmployees] = useState<Employee[]>(() => {
+    const saved = localStorage.getItem('ls_employees');
+    return saved ? JSON.parse(saved) : INITIAL_EMPLOYEES;
+  });
 
-  // Mock login for demo purposes
-  const mockLogin = (role: UserRole) => {
-    setUser({
-      id: '1',
-      name: role === UserRole.LAWYER ? 'Sarah Jenkins, Esq.' : role === UserRole.ADMIN ? 'System Admin' : 'John Doe',
-      email: 'user@example.com',
-      role,
-      verified: true
+  const [attendance, setAttendance] = useState<AttendanceRecord[]>(() => {
+    const saved = localStorage.getItem('ls_attendance');
+    // Start fresh - no demo data
+    // Real attendance will be recorded from February onwards
+    return saved ? JSON.parse(saved) : [];
+  });
+
+  const [leaveRequests, setLeaveRequests] = useState<LeaveRequest[]>([]);
+  const [currentUser, setCurrentUser] = useState<Employee | null>(() => {
+    const user = authService.getCurrentUser();
+    // Verify session is valid
+    if (user && !authService.verifySession()) {
+      authService.logout();
+      return null;
+    }
+    return user;
+  });
+  const [activeTab, setActiveTab] = useState('dashboard');
+
+  // Clear old demo data on first load (one-time reset)
+  useEffect(() => {
+    const resetDone = localStorage.getItem('data_reset_feb_2026');
+    if (!resetDone) {
+      console.log('🔄 Resetting data for February 2026 fresh start...');
+      localStorage.removeItem('ls_attendance');
+      localStorage.setItem('data_reset_feb_2026', 'true');
+      console.log('✅ Data reset complete. Fresh start from February!');
+    }
+  }, []);
+
+  useEffect(() => {
+    localStorage.setItem('ls_employees', JSON.stringify(employees));
+    localStorage.setItem('ls_attendance', JSON.stringify(attendance));
+    localStorage.setItem('last_update', Date.now().toString());
+
+    // Also trigger a custom event for same-tab updates
+    window.dispatchEvent(new CustomEvent('attendance-changed', {
+      detail: { attendance, timestamp: Date.now() }
+    }));
+  }, [employees, attendance]);
+
+  // Setup real-time listeners (Pusher + BroadcastChannel + Polling)
+  useEffect(() => {
+    console.log('🔧 Setting up real-time listeners...');
+
+    // PUSHER LISTENERS (Primary - Most Reliable for cross-device)
+    const unsubPusherClockIn = pusherService.on('CLOCK_IN', (data: any) => {
+      console.log('🟢 Pusher: Employee clocked in', data);
+
+      // Update state directly from event data instead of relying on localStorage
+      setAttendance(prev => {
+         // Avoid duplicates if already processed
+         if (prev.find(a => a.employeeId === data.employeeId && a.clockIn === data.clockIn && a.date === new Date().toISOString().split('T')[0])) {
+           return prev;
+         }
+
+         const newRecord: AttendanceRecord = {
+           id: `ATT${Math.random().toString(36).substr(2, 9)}`,
+           employeeId: data.employeeId,
+           date: new Date().toISOString().split('T')[0],
+           clockIn: data.clockIn,
+           status: data.isLate ? AttendanceStatus.LATE : AttendanceStatus.PRESENT
+         };
+         return [newRecord, ...prev];
+      });
     });
+
+    const unsubPusherClockOut = pusherService.on('CLOCK_OUT', (data: any) => {
+      console.log('🔴 Pusher: Employee clocked out', data);
+
+      // Update state directly from event data
+      setAttendance(prev => {
+        return prev.map(a =>
+          a.employeeId === data.employeeId && !a.clockOut ? { ...a, clockOut: data.clockOut } : a
+        );
+      });
+    });
+
+    const unsubPusherAttendance = pusherService.on('ATTENDANCE_UPDATE', (data: any) => {
+      console.log('📊 Pusher: Attendance updated', data);
+      // Use the actual attendance data from the event
+      if (data && data.attendance) {
+        console.log('📥 Syncing attendance from Pusher event:', data.attendance.length, 'records');
+        setAttendance(data.attendance);
+        // Also update localStorage for persistence
+        localStorage.setItem('ls_attendance', JSON.stringify(data.attendance));
+      }
+    });
+
+    // BROADCAST CHANNEL LISTENERS (Backup - same browser only)
+    const unsubClockIn = realtimeService.on('CLOCK_IN', (data: any) => {
+      console.log('🟢 BroadcastChannel: Employee clocked in', data);
+      setAttendance(prev => {
+         if (prev.find(a => a.employeeId === data.employeeId && a.clockIn === data.clockIn && a.date === new Date().toISOString().split('T')[0])) {
+           return prev;
+         }
+         const newRecord: AttendanceRecord = {
+           id: `ATT${Math.random().toString(36).substr(2, 9)}`,
+           employeeId: data.employeeId,
+           date: new Date().toISOString().split('T')[0],
+           clockIn: data.clockIn,
+           status: data.isLate ? AttendanceStatus.LATE : AttendanceStatus.PRESENT
+         };
+         return [newRecord, ...prev];
+      });
+    });
+
+    const unsubClockOut = realtimeService.on('CLOCK_OUT', (data: any) => {
+      console.log('🔴 BroadcastChannel: Employee clocked out', data);
+      setAttendance(prev => {
+        return prev.map(a =>
+          a.employeeId === data.employeeId && !a.clockOut ? { ...a, clockOut: data.clockOut } : a
+        );
+      });
+    });
+
+    const unsubAttendance = realtimeService.on('ATTENDANCE_UPDATE', (data: any) => {
+      console.log('📊 BroadcastChannel: Attendance updated', data);
+      const storedAttendance = localStorage.getItem('ls_attendance');
+      if (storedAttendance) {
+        setAttendance(JSON.parse(storedAttendance));
+      }
+    });
+
+    // STORAGE EVENT LISTENER (Cross-tab sync)
+    const handleStorageChange = (e: StorageEvent) => {
+      if (e.key === 'ls_attendance' && e.newValue) {
+        console.log('💾 Storage changed: Syncing attendance');
+        setAttendance(JSON.parse(e.newValue));
+      }
+    };
+
+    window.addEventListener('storage', handleStorageChange);
+
+    // POLLING MECHANISM (Fallback - checks every 2 seconds)
+    let lastUpdate = Date.now();
+    const pollInterval = setInterval(() => {
+      const storedAttendance = localStorage.getItem('ls_attendance');
+      const lastUpdateTime = localStorage.getItem('last_update');
+
+      if (storedAttendance && lastUpdateTime && parseInt(lastUpdateTime) > lastUpdate) {
+        console.log('🔄 Polling: Detected attendance change, syncing...');
+        setAttendance(JSON.parse(storedAttendance));
+        lastUpdate = parseInt(lastUpdateTime);
+      }
+    }, 2000);
+
+    // Cleanup
+    return () => {
+      unsubPusherClockIn();
+      unsubPusherClockOut();
+      unsubPusherAttendance();
+      unsubClockIn();
+      unsubClockOut();
+      unsubAttendance();
+      window.removeEventListener('storage', handleStorageChange);
+      clearInterval(pollInterval);
+    };
+  }, []);
+
+  const handleLogin = (role: UserRole, email: string) => {
+    // First, ensure employees are loaded from INITIAL_EMPLOYEES if not in state
+    const currentEmployees = employees.length > 0 ? employees : INITIAL_EMPLOYEES;
+
+    const user = currentEmployees.find(e => e.email.toLowerCase() === email.toLowerCase());
+
+    if (!user) {
+      // If user not found, reload from INITIAL_EMPLOYEES and try again
+      setEmployees(INITIAL_EMPLOYEES);
+      localStorage.setItem('ls_employees', JSON.stringify(INITIAL_EMPLOYEES));
+
+      const userRetry = INITIAL_EMPLOYEES.find(e => e.email.toLowerCase() === email.toLowerCase());
+      if (!userRetry) {
+        alert('User not found. Please contact administrator.');
+        return;
+      }
+
+      // Use the found user from retry
+      completeLogin(userRetry, role, email);
+      return;
+    }
+
+    completeLogin(user, role, email);
   };
 
-  const logout = () => {
-    setUser(null);
+  const completeLogin = (user: Employee, role: UserRole, email: string) => {
+    // Create auth token for session
+    const authUser = AUTHORIZED_USERS.find(u => u.email.toLowerCase() === email.toLowerCase());
+
+    if (authUser) {
+      const token = btoa(`${authUser.email}:${authUser.password}`);
+      localStorage.setItem('auth_token', token);
+    }
+
+    // Set user in auth service
+    authService.login(role);
+    localStorage.setItem('user', JSON.stringify(user));
+
+    // Force update state
+    setCurrentUser(user);
+    setActiveTab('dashboard');
+  };
+
+  const handleLogout = () => {
+    authService.logout();
+    setCurrentUser(null);
+  };
+
+  // State Mutators
+  const onClockToggle = (empId: string) => {
+    const today = new Date().toISOString().split('T')[0];
+    const existing = attendance.find(a => a.employeeId === empId && a.date === today && !a.clockOut);
+
+    if (existing) {
+      // Clock Out
+      const clockOutTime = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
+      const updatedAttendance = attendance.map(a =>
+        a.id === existing.id ? { ...a, clockOut: clockOutTime } : a
+      );
+      setAttendance(updatedAttendance);
+
+      // Broadcast clock out event via ALL channels
+      const employee = employees.find(e => e.id === empId);
+      if (employee) {
+        const clockInTime = new Date(`${today} ${existing.clockIn}`);
+        const clockOutTimeObj = new Date();
+        const duration = Math.round((clockOutTimeObj.getTime() - clockInTime.getTime()) / (1000 * 60));
+        const durationStr = `${Math.floor(duration / 60)}h ${duration % 60}m`;
+
+        // Pusher (Primary)
+        pusherService.triggerClockOut(empId, employee.name, clockOutTime, durationStr);
+
+        // BroadcastChannel (Backup)
+        realtimeService.broadcastClockOut(empId, employee.name, clockOutTime, durationStr);
+      }
+    } else {
+      // Clock In
+      const now = new Date();
+      // Logic: Login at 10:40 is expected. 11:00 is late login.
+      // So if time > 11:00 AM, it is LATE.
+      const isLate = now.getHours() > 11 || (now.getHours() === 11 && now.getMinutes() > 0);
+      const clockInTime = now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
+
+      const newRecord: AttendanceRecord = {
+        id: `ATT${Math.random().toString(36).substr(2, 9)}`,
+        employeeId: empId,
+        date: today,
+        clockIn: clockInTime,
+        status: isLate ? AttendanceStatus.LATE : AttendanceStatus.PRESENT
+      };
+      setAttendance(prev => [newRecord, ...prev]);
+
+      // Broadcast clock in event via ALL channels
+      const employee = employees.find(e => e.id === empId);
+      if (employee) {
+        // Pusher (Primary)
+        pusherService.triggerClockIn(empId, employee.name, clockInTime, isLate);
+
+        // BroadcastChannel (Backup)
+        realtimeService.broadcastClockIn(empId, employee.name, clockInTime, isLate);
+      }
+    }
+  };
+
+  if (!currentUser) {
+    return <Login onLogin={handleLogin} />;
+  }
+
+  const renderContent = () => {
+    switch (activeTab) {
+      case 'dashboard':
+        return <Dashboard
+          role={currentUser.role}
+          employees={employees}
+          attendance={attendance}
+          leaves={leaveRequests}
+          currentUser={currentUser}
+        />;
+      case 'attendance':
+        return <Attendance
+          currentUser={currentUser}
+          attendance={attendance}
+          onClockToggle={onClockToggle}
+        />;
+      case 'leaves':
+        return <Leaves
+          role={currentUser.role}
+          currentUser={currentUser}
+          requests={leaveRequests}
+          onApply={(r) => setLeaveRequests([r, ...leaveRequests])}
+          onAction={(id, s) => setLeaveRequests(leaveRequests.map(r => r.id === id ? {...r, status: s} : r))}
+        />;
+      case 'reports':
+        return <Reports
+          employees={employees}
+          attendance={attendance}
+        />;
+      case 'employees':
+        return <Employees
+          employees={employees}
+          onAdd={(e) => setEmployees([...employees, e])}
+          onUpdate={(e) => setEmployees(employees.map(p => p.id === e.id ? e : p))}
+          onDelete={(id) => confirm("Delete staff?") && setEmployees(employees.filter(e => e.id !== id))}
+        />;
+      default:
+        return <div className="p-8 text-gray-400 font-bold italic">Module coming soon...</div>;
+    }
   };
 
   return (
-    <HashRouter>
-      <div className="min-h-screen flex flex-col">
-        {/* Navigation */}
-        <nav className="bg-white border-b sticky top-0 z-50 shadow-sm">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="flex justify-between h-16">
-              <div className="flex items-center">
-                <Link to="/" className="flex items-center space-x-2">
-                  <Scale className="h-8 w-8 text-blue-600" />
-                  <span className="text-xl font-bold text-gray-900 tracking-tight">LegalLink</span>
-                </Link>
-                <div className="hidden md:ml-8 md:flex md:space-x-6">
-                  <Link to="/how-it-works" className="text-gray-600 hover:text-blue-600 px-3 py-2 text-sm font-medium">How It Works</Link>
-                  <Link to="/practice-areas" className="text-gray-600 hover:text-blue-600 px-3 py-2 text-sm font-medium">Practice Areas</Link>
-                  <Link to="/about" className="text-gray-600 hover:text-blue-600 px-3 py-2 text-sm font-medium">About</Link>
-                </div>
-              </div>
+    <div className="flex h-screen bg-slate-50 overflow-hidden font-sans">
+      <Sidebar role={currentUser.role} activeTab={activeTab} setActiveTab={setActiveTab} onLogout={handleLogout} />
 
-              <div className="hidden md:flex items-center space-x-4">
-                {!user ? (
-                  <>
-                    <Link to="/signup" className="text-gray-600 hover:text-blue-600 px-3 py-2 text-sm font-medium">Log In</Link>
-                    <Link to="/triage" className="bg-blue-600 text-white px-5 py-2.5 rounded-lg text-sm font-semibold hover:bg-blue-700 transition shadow-md">
-                      Get Help Now
-                    </Link>
-                  </>
-                ) : (
-                  <div className="flex items-center space-x-4">
-                    <Link 
-                      to={user.role === UserRole.CLIENT ? "/dashboard/client" : user.role === UserRole.LAWYER ? "/dashboard/lawyer" : "/dashboard/admin"}
-                      className="text-gray-700 font-medium text-sm flex items-center space-x-1"
-                    >
-                      <User className="h-4 w-4" />
-                      <span>{user.name}</span>
-                    </Link>
-                    <button onClick={logout} className="text-gray-500 hover:text-red-500">
-                      <LogOut className="h-5 w-5" />
-                    </button>
-                  </div>
-                )}
-              </div>
+      <main className="flex-1 overflow-y-auto">
+        <header className="sticky top-0 z-30 bg-white border-b border-gray-100 h-20 flex items-center justify-between px-10 shadow-sm">
+          <div className="flex items-center space-x-2">
+            <span className="text-[10px] font-black text-indigo-600 uppercase tracking-[0.2em]">{activeTab}</span>
+          </div>
 
-              {/* Mobile menu button */}
-              <div className="md:hidden flex items-center">
-                <button 
-                  onClick={() => setIsMenuOpen(!isMenuOpen)}
-                  className="inline-flex items-center justify-center p-2 rounded-md text-gray-400 hover:text-gray-500 hover:bg-gray-100"
-                >
-                  {isMenuOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
-                </button>
+          <div className="flex items-center space-x-8">
+            <button className="text-gray-300 hover:text-indigo-600 transition-colors">
+               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
+            </button>
+            <div className="h-8 w-px bg-gray-100"></div>
+            <div className="flex items-center space-x-4">
+              <div className="text-right">
+                <p className="text-sm font-black text-gray-900 leading-tight tracking-tight">{currentUser.name}</p>
+                <p className="text-[10px] font-bold text-gray-400 uppercase tracking-tighter">{currentUser.designation}</p>
+              </div>
+              <div className="w-12 h-12 rounded-2xl bg-indigo-600 flex items-center justify-center text-white text-sm font-black shadow-lg shadow-indigo-100">
+                {currentUser.name.split(' ').map(n => n[0]).join('')}
               </div>
             </div>
           </div>
+        </header>
 
-          {/* Mobile menu */}
-          {isMenuOpen && (
-            <div className="md:hidden bg-white border-b px-2 pt-2 pb-3 space-y-1">
-              <Link to="/how-it-works" className="block px-3 py-2 rounded-md text-base font-medium text-gray-700 hover:bg-gray-50">How It Works</Link>
-              <Link to="/practice-areas" className="block px-3 py-2 rounded-md text-base font-medium text-gray-700 hover:bg-gray-50">Practice Areas</Link>
-              <Link to="/about" className="block px-3 py-2 rounded-md text-base font-medium text-gray-700 hover:bg-gray-50">About</Link>
-              <hr />
-              {!user ? (
-                <Link to="/signup" className="block px-3 py-2 rounded-md text-base font-medium text-blue-600">Log In / Sign Up</Link>
-              ) : (
-                <button onClick={logout} className="w-full text-left block px-3 py-2 rounded-md text-base font-medium text-red-600">Sign Out</button>
-              )}
-            </div>
-          )}
-        </nav>
+        <div className="p-10 max-w-7xl mx-auto">
+          {renderContent()}
+        </div>
+      </main>
 
-        {/* Content */}
-        <main className="flex-grow">
-          <Routes>
-            <Route path="/" element={<LandingPage />} />
-            <Route path="/about" element={<AboutPage />} />
-            <Route path="/how-it-works" element={<HowItWorksPage />} />
-            <Route path="/practice-areas" element={<PracticeAreasPage />} />
-            <Route path="/become-volunteer" element={<BecomeVolunteerPage />} />
-            <Route path="/partner" element={<PartnerPage />} />
-            <Route path="/faq" element={<FAQPage />} />
-            <Route path="/legal/:page" element={<LegalPage />} />
-            <Route path="/signup" element={<SignupPage onLogin={mockLogin} />} />
-            <Route path="/lawyer-signup" element={<LawyerSignupPage onLogin={mockLogin} />} />
-            
-            {/* Functional Flow */}
-            <Route path="/triage" element={<AITriagePage />} />
-            <Route path="/chat/:sessionId" element={<ChatPage />} />
-            <Route path="/video/:sessionId" element={<VideoPage />} />
-            <Route path="/feedback/:sessionId" element={<FeedbackPage />} />
-
-            {/* Dashboards */}
-            <Route path="/dashboard/client" element={<ClientDashboard user={user} />} />
-            <Route path="/dashboard/lawyer" element={<LawyerDashboard user={user} />} />
-            <Route path="/dashboard/admin" element={<AdminDashboard user={user} />} />
-          </Routes>
-        </main>
-
-        {/* Footer */}
-        <footer className="bg-gray-900 text-gray-300 py-12">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 md:grid-cols-4 gap-8">
-            <div className="space-y-4">
-              <div className="flex items-center space-x-2 text-white">
-                <Scale className="h-6 w-6 text-blue-400" />
-                <span className="text-xl font-bold">LegalLink</span>
-              </div>
-              <p className="text-sm">Real-time legal guidance for those who need it most. Empowering access to justice through AI and volunteerism.</p>
-            </div>
-            <div>
-              <h4 className="text-white font-semibold mb-4">Quick Links</h4>
-              <ul className="space-y-2 text-sm">
-                <li><Link to="/about" className="hover:text-white">Our Story</Link></li>
-                <li><Link to="/become-volunteer" className="hover:text-white">Volunteer as Lawyer</Link></li>
-                <li><Link to="/partner" className="hover:text-white">Partner with Us</Link></li>
-                <li><Link to="/faq" className="hover:text-white">Frequently Asked Questions</Link></li>
-              </ul>
-            </div>
-            <div>
-              <h4 className="text-white font-semibold mb-4">Practice Areas</h4>
-              <ul className="space-y-2 text-sm">
-                <li><Link to="/practice-areas" className="hover:text-white">Family Law</Link></li>
-                <li><Link to="/practice-areas" className="hover:text-white">Tenancy & Rent</Link></li>
-                <li><Link to="/practice-areas" className="hover:text-white">Employment Law</Link></li>
-                <li><Link to="/practice-areas" className="hover:text-white">Consumer Disputes</Link></li>
-              </ul>
-            </div>
-            <div>
-              <h4 className="text-white font-semibold mb-4">Support & Legal</h4>
-              <ul className="space-y-2 text-sm">
-                <li><Link to="/legal/terms" className="hover:text-white">Terms of Use</Link></li>
-                <li><Link to="/legal/privacy" className="hover:text-white">Privacy Policy</Link></li>
-                <li><Link to="/legal/disclaimer" className="hover:text-white">Legal Disclaimer</Link></li>
-                <li><Link to="/legal/conduct" className="hover:text-white">Code of Conduct</Link></li>
-              </ul>
-            </div>
-          </div>
-          <div className="max-w-7xl mx-auto px-4 mt-12 pt-8 border-t border-gray-800 text-center text-xs">
-            <p>&copy; {new Date().getFullYear()} LegalLink. All rights reserved. Disclaimer: We provide legal guidance, not full legal representation.</p>
-          </div>
-        </footer>
-      </div>
-    </HashRouter>
+      <style>{`
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes slideUp { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+        .animate-fade-in { animation: fadeIn 0.4s ease-out forwards; }
+        .animate-slide-up { animation: slideUp 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+      `}</style>
+    </div>
   );
 };
 

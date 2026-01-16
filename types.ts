@@ -1,43 +1,61 @@
 
 export enum UserRole {
-  CLIENT = 'CLIENT',
-  LAWYER = 'LAWYER',
   ADMIN = 'ADMIN',
-  PARTNER = 'PARTNER'
+  MANAGER = 'MANAGER',
+  EMPLOYEE = 'EMPLOYEE'
 }
 
-export enum LegalDomain {
-  FAMILY = 'Family Law',
-  TENANCY = 'Tenancy & Rent',
-  EMPLOYMENT = 'Employment',
-  CONSUMER = 'Consumer Disputes',
-  CRIMINAL = 'Basic Criminal Guidance'
+export enum AttendanceStatus {
+  PRESENT = 'PRESENT',
+  ABSENT = 'ABSENT',
+  LATE = 'LATE',
+  HALFDAY = 'HALFDAY'
 }
 
-export interface TriageResponse {
-  domain: LegalDomain;
-  urgency: 'Low' | 'Medium' | 'High';
-  summary: string;
-  recommendedActions: string[];
-  followUpQuestions: string[];
+export enum LeaveType {
+  CASUAL = 'CASUAL',
+  SICK = 'SICK',
+  EARNED = 'EARNED',
+  LOP = 'LOP'
 }
 
-export interface Session {
-  id: string;
-  clientId: string;
-  lawyerId?: string;
-  domain: LegalDomain;
-  status: 'pending' | 'active' | 'completed';
-  startTime: string;
-  endTime?: string;
-  summary?: string;
+export enum LeaveStatus {
+  PENDING = 'PENDING',
+  APPROVED = 'APPROVED',
+  REJECTED = 'REJECTED'
 }
 
-export interface UserProfile {
+export interface Employee {
   id: string;
   name: string;
   email: string;
+  phone: string;
+  designation: string;
+  department: string;
+  salary: number;
   role: UserRole;
-  avatar?: string;
-  verified?: boolean;
+  status: 'ACTIVE' | 'INACTIVE';
+  dateJoined: string;
+  leaveBalance: Record<LeaveType, number>;
+}
+
+export interface AttendanceRecord {
+  id: string;
+  employeeId: string;
+  date: string; // YYYY-MM-DD
+  clockIn: string;
+  clockOut?: string;
+  status: AttendanceStatus;
+}
+
+export interface LeaveRequest {
+  id: string;
+  employeeId: string;
+  employeeName: string;
+  type: LeaveType;
+  startDate: string;
+  endDate: string;
+  reason: string;
+  status: LeaveStatus;
+  appliedDate: string;
 }
