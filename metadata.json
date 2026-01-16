@@ -1,8 +1,7 @@
 {
-  "name": "LegalLink - Online Legal Aid Platform",
-  "description": "A comprehensive legal aid platform featuring AI-driven triage and real-time lawyer-client consultation for family law, tenancy, and employment issues.",
+  "name": "Legal Success India Attendance Portal",
+  "description": "A comprehensive employee attendance, leave, and team management system with real-time tracking, automated notifications, and monthly analytics.",
   "requestFramePermissions": [
-    "camera",
-    "microphone"
+    "geolocation"
   ]
 }
