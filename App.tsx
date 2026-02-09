@@ -28,6 +28,7 @@ import AITriagePage from './pages/AITriagePage';
 import ChatPage from './pages/ChatPage';
 import VideoPage from './pages/VideoPage';
 import FeedbackPage from './pages/FeedbackPage';
+import { ProTexEditor } from './components/ProTexEditor';
 
 import { UserRole, UserProfile } from './types';
 
@@ -140,6 +141,7 @@ const App: React.FC = () => {
             <Route path="/chat/:sessionId" element={<ChatPage />} />
             <Route path="/video/:sessionId" element={<VideoPage />} />
             <Route path="/feedback/:sessionId" element={<FeedbackPage />} />
+            <Route path="/protex" element={<ProTexEditor />} />
 
             {/* Dashboards */}
             <Route path="/dashboard/client" element={<ClientDashboard user={user} />} />

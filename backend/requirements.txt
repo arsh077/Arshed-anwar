@@ -1,0 +1,5 @@
+Flask
+redis
+celery
+requests
+flask-cors
